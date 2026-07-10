@@ -11,6 +11,13 @@ import {
 
 const MAX_DIMENSION = 2560;
 
+// Phase 0 monetization probe (LAB-14). Zero-spend, no-backend willingness-to-pay
+// signals: the analytics events are the instrument, not the destinations.
+// GitHub Sponsors is free to set up and takes no card — swap TIP_URL if the
+// studio picks a different tip target.
+const TIP_URL = "https://github.com/sponsors/bobobowis";
+const STUDIO_URL = "https://github.com/bobobowis";
+
 const FORMATS: { value: OutputFormat; label: string }[] = [
   { value: "image/jpeg", label: "JPEG" },
   { value: "image/webp", label: "WebP (smaller)" },
@@ -31,6 +38,7 @@ export default function App() {
   const [dragging, setDragging] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
   const [source, setSource] = useState<File | null>(null);
+  const [proNotified, setProNotified] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   // Which source we've already counted as a completed compression, so tweaking
   // quality/format on a loaded image doesn't re-fire the primary success event.
@@ -90,6 +98,7 @@ export default function App() {
       return;
     }
     setError(null);
+    setProNotified(false); // new image → reset the Pro-interest confirmation
     track("image_added", { type: file.type, kb: Math.round(file.size / 1024) });
     setSource(file); // the effect above performs the actual compression
   }, []);
@@ -218,12 +227,60 @@ export default function App() {
           <p style={styles.dims}>
             {done.result.width}×{done.result.height}px · re-encoded on your device
           </p>
+
+          {/* Phase 0 Pro-interest probe (LAB-14): the click is the signal — no
+              backend, no email capture. Shows a lightweight confirmation. */}
+          <div style={styles.proBox}>
+            {proNotified ? (
+              <p style={styles.proThanks} role="status">
+                Thanks — we'll notify you when Pro lands. 🎉
+              </p>
+            ) : (
+              <>
+                <p style={styles.proPitch}>
+                  Want batch/bulk compression &amp; an API?
+                </p>
+                <button
+                  type="button"
+                  style={styles.proButton}
+                  onClick={() => {
+                    track("pro_interest");
+                    setProNotified(true);
+                  }}
+                >
+                  Pro — notify me
+                </button>
+              </>
+            )}
+          </div>
         </section>
       )}
 
+      <div style={styles.support}>
+        <a
+          href={TIP_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => track("tip_click")}
+          style={styles.supportLink}
+        >
+          ☕ Support this tool
+        </a>
+        <span style={styles.supportSep}>·</span>
+        <a
+          href={STUDIO_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => track("crosspromo_click")}
+          style={styles.supportLink}
+        >
+          More tools by 00-lab →
+        </a>
+      </div>
+
       <footer style={styles.footer}>
         No uploads. No sign-up. Built by{" "}
-        <a href="https://github.com/bobobowis" style={styles.link}>
+        <a href={STUDIO_URL} style={styles.link}>
           00-lab
         </a>
         .
@@ -315,8 +372,41 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 13,
     margin: "12px 0 0",
   },
+  proBox: {
+    marginTop: 16,
+    paddingTop: 16,
+    borderTop: "1px solid #e2e8f0",
+    textAlign: "center",
+  },
+  proPitch: { margin: "0 0 10px", fontSize: 14, color: "#475569" },
+  proButton: {
+    border: "1px solid #2563eb",
+    background: "#fff",
+    color: "#2563eb",
+    padding: "8px 16px",
+    borderRadius: 8,
+    fontWeight: 600,
+    fontSize: 14,
+    cursor: "pointer",
+  },
+  proThanks: { margin: 0, fontSize: 14, color: "#166534", fontWeight: 600 },
+  support: {
+    marginTop: 28,
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 10,
+    flexWrap: "wrap",
+    fontSize: 14,
+  },
+  supportLink: {
+    color: "#2563eb",
+    textDecoration: "none",
+    fontWeight: 600,
+  },
+  supportSep: { color: "#cbd5e1" },
   footer: {
-    marginTop: 40,
+    marginTop: 24,
     textAlign: "center",
     color: "#94a3b8",
     fontSize: 13,

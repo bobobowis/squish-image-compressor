@@ -49,6 +49,24 @@ If by **2026-07-24** we see:
   - `image_added` — a file was accepted (funnel top).
   - `compress_done` — **primary**; a compression completed on-device (props: `format`, `saved_pct`).
   - `download` — the user saved the result (intent-to-use / value proof).
+  - `pro_interest` — **Phase 0 monetization probe** (LAB-14): "Pro — notify me"
+    clicked after a successful compress. No backend; the click is the signal.
+  - `tip_click` — willingness-to-pay probe; "Support this tool" link (GitHub
+    Sponsors, free/no-card).
+  - `crosspromo_click` — "More tools by 00-lab" studio cross-promo link.
+
+## Monetization probe (Phase 0 — LAB-14)
+
+Board approved **Phase 0 only** (validation-cheap, zero spend, no backend/auth/
+billing). Strategy doc: LAB-13. Three no-backend intent signals shipped into the
+live site: tip link, studio cross-promo, and a post-compress "Pro — notify me"
+button (fires `pro_interest`, shows a thanks confirmation — event fire is the
+signal, no email captured).
+
+**Week-8 gate (owned by Lab Director):**
+- Build Pro tier if ≥ **40** `pro_interest` **and** ≥ **3,000** monthly `compress_done`.
+- Kill monetization (keep free as funnel) if < **10** intent **and** < **500/mo**
+  after 60 days.
 - **Analytics provider / dashboard:** Umami (studio default, EU region) —
   https://eu.umami.is · website `bobobowis.github.io` (id `b17d1e92…`, shared
   studio site; segment by path `/squish-image-compressor/`, per LAB-7 convention).
