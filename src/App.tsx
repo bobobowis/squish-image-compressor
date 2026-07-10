@@ -233,7 +233,7 @@ export default function App() {
           <div style={styles.proBox}>
             {proNotified ? (
               <p style={styles.proThanks} role="status">
-                Thanks — we'll notify you when Pro lands. 🎉
+                Noted — thanks! 🎉 Every click helps us decide if Pro is worth building.
               </p>
             ) : (
               <>
@@ -248,7 +248,7 @@ export default function App() {
                     setProNotified(true);
                   }}
                 >
-                  Pro — notify me
+                  I'd want Pro
                 </button>
               </>
             )}
