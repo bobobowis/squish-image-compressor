@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { track } from "./lib/analytics";
 import {
   compressImage,
@@ -30,41 +30,69 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
+  const [source, setSource] = useState<File | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Which source we've already counted as a completed compression, so tweaking
+  // quality/format on a loaded image doesn't re-fire the primary success event.
+  const trackedSource = useRef<File | null>(null);
 
-  const handleFile = useCallback(
-    async (file: File) => {
-      if (!file.type.startsWith("image/")) {
-        setError("That doesn't look like an image file.");
-        return;
-      }
+  // Re-compress whenever the source image OR the quality/format settings change.
+  // This is what makes the slider/format controls live: previously they only
+  // updated state and nothing recompressed an already-loaded image.
+  useEffect(() => {
+    if (!source) return;
+    let cancelled = false;
+    const run = async () => {
       setError(null);
       setBusy(true);
-      track("image_added", { type: file.type, kb: Math.round(file.size / 1024) });
       try {
-        const result = await compressImage(file, {
+        const result = await compressImage(source, {
           quality,
           format,
           maxDimension: MAX_DIMENSION,
         });
+        if (cancelled) return;
         const url = URL.createObjectURL(result.blob);
         setDone((prev) => {
           if (prev) URL.revokeObjectURL(prev.url);
-          return { result, url, filename: outputFilename(file.name, format) };
+          return { result, url, filename: outputFilename(source.name, format) };
         });
-        // Primary success event: a real compression completed on-device.
-        track("compress_done", {
-          format,
-          saved_pct: percentSaved(result.originalBytes, result.compressedBytes),
-        });
+        // Primary success event: a real compression completed on-device. Fire
+        // once per newly-added image, not on every slider tick, to keep the
+        // conversion metric honest.
+        if (trackedSource.current !== source) {
+          trackedSource.current = source;
+          track("compress_done", {
+            format,
+            saved_pct: percentSaved(result.originalBytes, result.compressedBytes),
+          });
+        }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Compression failed.");
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Compression failed.");
+        }
       } finally {
-        setBusy(false);
+        if (!cancelled) setBusy(false);
       }
-    },
-    [quality, format],
-  );
+    };
+    // Debounce so dragging the quality slider fires one compression, not one
+    // per pixel of travel.
+    const timer = setTimeout(run, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [source, quality, format]);
+
+  const handleFile = useCallback((file: File) => {
+    if (!file.type.startsWith("image/")) {
+      setError("That doesn't look like an image file.");
+      return;
+    }
+    setError(null);
+    track("image_added", { type: file.type, kb: Math.round(file.size / 1024) });
+    setSource(file); // the effect above performs the actual compression
+  }, []);
 
   const onDrop = useCallback(
     (e: React.DragEvent) => {
