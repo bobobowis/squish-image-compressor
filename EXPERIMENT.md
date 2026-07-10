@@ -1,46 +1,61 @@
 # Experiment charter — squish-image-compressor
 
-> Fill this in **before** you start building. No Build stage without success and
-> kill criteria. This is the studio's validation discipline in one file.
+> 00-lab experiment #2. Filled in **before** Build, per studio validation discipline.
+> Pick approved by the Lab Director on 2026-07-10 (LAB-10 pick gate, interaction
+> `37378964`, option `squish`).
 
 ## Hypothesis
 
-We believe that **[target user]** has problem **[problem]**, and that
-**[this experiment]** solves it well enough that they will **[desired action:
-sign up / return / pay / share]**.
+We believe that **people who hit an image size limit** (job applicants with an
+8 MB CV photo, someone attaching receipts to an expense form, sellers resizing
+product shots) have the problem that **"compress image online" tools upload their
+file to a server** — slow, sometimes paywalled/limited, and uncomfortable for a
+personal photo. We believe that **a dead-simple, 100%-in-browser compressor**
+solves it well enough that they will **complete a compression and download the
+result**, and that the **"nothing leaves your device"** wedge earns qualitative
+demand signal (shares, comments, repeat use).
 
 ## Riskiest assumption
 
-The one belief that, if false, kills the experiment:
+That the **no-upload / privacy angle is enough of a wedge** to pull users away
+from established, well-ranked incumbents (TinyPNG, iLoveIMG, Squoosh) — i.e. that
+people *notice and value* client-side processing rather than clicking the first
+search result. Acquisition is SEO-led; there is no built-in share loop.
 
-- …
+## Success criteria (advance / iterate)
 
-## Success criteria (advance / scale)
+Measured over the **14-day window 2026-07-10 → 2026-07-24** (mirrors exp #1's
+window length):
 
-Measurable, time-boxed. Examples — replace with real numbers:
-
-- ≥ **X** unique visitors in the first **N** days
-- ≥ **Y%** complete the core action (`track("...")`)
-- ≥ **Z** returning users / week 2 retention above **__%**
+- ≥ **150** unique visitors, AND
+- ≥ **40%** of visitors fire `compress_done` (the core action completes), AND
+- a qualitative demand signal: ≥ **1** inbound comment/share/repeat-visitor
+  cluster, OR ≥ **25%** of `compress_done` users also fire `download`.
 
 ## Kill criteria (stop)
 
-If by **[date]** we see:
+If by **2026-07-24** we see:
 
-- < **X** visitors, or
-- < **Y%** activation, or
+- < **60** unique visitors, OR
+- < **20%** `compress_done` activation, OR
 - no qualitative signal of demand
 
-→ stop, log the learning, move on.
+→ stop, log the learning in `docs/LEARNINGS.md`, and mark the idea Killed/Parked.
 
 ## Measurement
 
-- Primary metric: …
-- Instrumented events: `track("...")` in `src/lib/analytics.ts`
-- Analytics provider / dashboard: Umami (studio default, EU region) — https://eu.umami.is
+- **Primary metric:** activation = `compress_done` / unique visitors.
+- **Instrumented events** (`src/lib/analytics.ts` → Umami):
+  - `image_added` — a file was accepted (funnel top).
+  - `compress_done` — **primary**; a compression completed on-device (props: `format`, `saved_pct`).
+  - `download` — the user saved the result (intent-to-use / value proof).
+- **Analytics provider / dashboard:** Umami (studio default, EU region) —
+  https://eu.umami.is · website `bobobowis.github.io` (id `b17d1e92…`, shared
+  studio site; segment by path `/squish-image-compressor/`, per LAB-7 convention).
 
 ## Decision log
 
 Record the advance / iterate / kill decision (with the numbers) in
 [`docs/DECISIONS.md`](./docs/DECISIONS.md), and what you learned in
-[`docs/LEARNINGS.md`](./docs/LEARNINGS.md).
+[`docs/LEARNINGS.md`](./docs/LEARNINGS.md). The 07-24 review is a separate
+follow-up issue opened near window close (no polling).

@@ -1,31 +1,297 @@
+import { useCallback, useRef, useState } from "react";
 import { track } from "./lib/analytics";
+import {
+  compressImage,
+  formatBytes,
+  outputFilename,
+  percentSaved,
+  type CompressResult,
+  type OutputFormat,
+} from "./lib/compress";
+
+const MAX_DIMENSION = 2560;
+
+const FORMATS: { value: OutputFormat; label: string }[] = [
+  { value: "image/jpeg", label: "JPEG" },
+  { value: "image/webp", label: "WebP (smaller)" },
+  { value: "image/png", label: "PNG (lossless)" },
+];
+
+interface Done {
+  result: CompressResult;
+  url: string;
+  filename: string;
+}
 
 export default function App() {
+  const [quality, setQuality] = useState(0.7);
+  const [format, setFormat] = useState<OutputFormat>("image/jpeg");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [done, setDone] = useState<Done | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleFile = useCallback(
+    async (file: File) => {
+      if (!file.type.startsWith("image/")) {
+        setError("That doesn't look like an image file.");
+        return;
+      }
+      setError(null);
+      setBusy(true);
+      track("image_added", { type: file.type, kb: Math.round(file.size / 1024) });
+      try {
+        const result = await compressImage(file, {
+          quality,
+          format,
+          maxDimension: MAX_DIMENSION,
+        });
+        const url = URL.createObjectURL(result.blob);
+        setDone((prev) => {
+          if (prev) URL.revokeObjectURL(prev.url);
+          return { result, url, filename: outputFilename(file.name, format) };
+        });
+        // Primary success event: a real compression completed on-device.
+        track("compress_done", {
+          format,
+          saved_pct: percentSaved(result.originalBytes, result.compressedBytes),
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Compression failed.");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [quality, format],
+  );
+
+  const onDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      setDragging(false);
+      const file = e.dataTransfer.files[0];
+      if (file) void handleFile(file);
+    },
+    [handleFile],
+  );
+
+  const saved = done
+    ? percentSaved(done.result.originalBytes, done.result.compressedBytes)
+    : 0;
+
   return (
-    <main
-      style={{
-        fontFamily: "system-ui, sans-serif",
-        maxWidth: 640,
-        margin: "4rem auto",
-        padding: "0 1rem",
-        lineHeight: 1.5,
-      }}
-    >
-      <h1>00-lab experiment</h1>
-      <p>
-        Scaffolded from the studio template. Analytics is wired in — the button
-        below fires a tracked event.
-      </p>
-      <button
-        type="button"
-        onClick={() => track("cta_click", { source: "starter" })}
+    <main style={styles.main}>
+      <header style={{ textAlign: "center" }}>
+        <h1 style={styles.h1}>Squish</h1>
+        <p style={styles.tagline}>
+          Make an image smaller. <strong>100% in your browser</strong> — your
+          file never leaves your device.
+        </p>
+      </header>
+
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label="Add an image to compress"
+        onClick={() => inputRef.current?.click()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") inputRef.current?.click();
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+        style={{
+          ...styles.dropzone,
+          borderColor: dragging ? "#2563eb" : "#cbd5e1",
+          background: dragging ? "#eff6ff" : "#f8fafc",
+        }}
       >
-        Track a test event
-      </button>
-      <p style={{ marginTop: "2rem", color: "#666", fontSize: 14 }}>
-        Edit <code>src/App.tsx</code> and fill in <code>EXPERIMENT.md</code> with
-        your hypothesis and kill criteria before you build.
-      </p>
+        <p style={{ margin: 0, fontWeight: 600 }}>
+          {busy ? "Squishing…" : "Drop an image here"}
+        </p>
+        <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 14 }}>
+          or click to choose a file
+        </p>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void handleFile(file);
+            e.target.value = "";
+          }}
+        />
+      </div>
+
+      <div style={styles.controls}>
+        <label style={styles.control}>
+          <span>
+            Quality: <strong>{Math.round(quality * 100)}%</strong>
+          </span>
+          <input
+            type="range"
+            min={5}
+            max={100}
+            value={Math.round(quality * 100)}
+            disabled={format === "image/png"}
+            onChange={(e) => setQuality(Number(e.target.value) / 100)}
+          />
+        </label>
+        <label style={styles.control}>
+          <span>Format</span>
+          <select
+            value={format}
+            onChange={(e) => setFormat(e.target.value as OutputFormat)}
+          >
+            {FORMATS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {error && <p style={styles.error}>{error}</p>}
+
+      {done && !error && (
+        <section style={styles.result}>
+          <img src={done.url} alt="Compressed preview" style={styles.preview} />
+          <div style={styles.stats}>
+            <div>
+              <div style={styles.statLabel}>Before</div>
+              <div style={styles.statValue}>
+                {formatBytes(done.result.originalBytes)}
+              </div>
+            </div>
+            <div style={{ fontSize: 24, color: "#94a3b8" }}>→</div>
+            <div>
+              <div style={styles.statLabel}>After</div>
+              <div style={{ ...styles.statValue, color: "#16a34a" }}>
+                {formatBytes(done.result.compressedBytes)}
+              </div>
+            </div>
+            <div style={styles.savedBadge}>−{saved}%</div>
+          </div>
+          <a
+            href={done.url}
+            download={done.filename}
+            onClick={() => track("download", { saved_pct: saved })}
+            style={styles.download}
+          >
+            Download {done.filename}
+          </a>
+          <p style={styles.dims}>
+            {done.result.width}×{done.result.height}px · re-encoded on your device
+          </p>
+        </section>
+      )}
+
+      <footer style={styles.footer}>
+        No uploads. No sign-up. Built by{" "}
+        <a href="https://github.com/bobobowis" style={styles.link}>
+          00-lab
+        </a>
+        .
+      </footer>
     </main>
   );
 }
+
+const styles: Record<string, React.CSSProperties> = {
+  main: {
+    fontFamily: "system-ui, sans-serif",
+    maxWidth: 560,
+    margin: "3rem auto",
+    padding: "0 1rem",
+    lineHeight: 1.5,
+    color: "#0f172a",
+  },
+  h1: { fontSize: 40, margin: "0 0 4px", letterSpacing: -1 },
+  tagline: { margin: "0 0 8px", color: "#475569" },
+  dropzone: {
+    border: "2px dashed #cbd5e1",
+    borderRadius: 12,
+    padding: "40px 16px",
+    textAlign: "center",
+    cursor: "pointer",
+    transition: "border-color .15s, background .15s",
+    marginTop: 16,
+  },
+  controls: { display: "flex", gap: 16, marginTop: 20, flexWrap: "wrap" },
+  control: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+    flex: 1,
+    minWidth: 200,
+    fontSize: 14,
+  },
+  error: {
+    color: "#b91c1c",
+    background: "#fef2f2",
+    padding: "10px 12px",
+    borderRadius: 8,
+    marginTop: 16,
+  },
+  result: {
+    marginTop: 24,
+    padding: 16,
+    border: "1px solid #e2e8f0",
+    borderRadius: 12,
+    background: "#fff",
+  },
+  preview: {
+    maxWidth: "100%",
+    maxHeight: 220,
+    display: "block",
+    margin: "0 auto 16px",
+    borderRadius: 8,
+  },
+  stats: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 16,
+    flexWrap: "wrap",
+  },
+  statLabel: { fontSize: 12, color: "#64748b", textTransform: "uppercase" },
+  statValue: { fontSize: 22, fontWeight: 700 },
+  savedBadge: {
+    background: "#dcfce7",
+    color: "#166534",
+    padding: "4px 10px",
+    borderRadius: 999,
+    fontWeight: 700,
+  },
+  download: {
+    display: "block",
+    textAlign: "center",
+    marginTop: 20,
+    padding: "12px 16px",
+    background: "#2563eb",
+    color: "#fff",
+    borderRadius: 8,
+    textDecoration: "none",
+    fontWeight: 600,
+  },
+  dims: {
+    textAlign: "center",
+    color: "#94a3b8",
+    fontSize: 13,
+    margin: "12px 0 0",
+  },
+  footer: {
+    marginTop: 40,
+    textAlign: "center",
+    color: "#94a3b8",
+    fontSize: 13,
+  },
+  link: { color: "#2563eb" },
+};

@@ -1,19 +1,21 @@
-# squish-image-compressor
+# Squish — in-browser image compressor
 
-> One-line pitch: what this experiment is and who it's for.
+> Drag an image in, get a smaller file out — **100% in your browser, nothing
+> ever uploaded.** No sign-up, no size limits.
 
-A 00-lab experiment, scaffolded from the [studio template](../../README.md).
+00-lab experiment #2, scaffolded from the [studio template](../../README.md).
+Pure client-side: `createImageBitmap` → canvas → `canvas.toBlob`. Zero backend.
 
 ## Status
 
 `Idea → Research → Validation → Prototype → Build → Launch → Measure → Iterate/Kill/Scale`
 
-Current stage: **Prototype**
+Current stage: **Launch**
 
 - Charter & kill criteria: [`EXPERIMENT.md`](./EXPERIMENT.md)
 - Decisions: [`docs/DECISIONS.md`](./docs/DECISIONS.md)
 - Learnings: [`docs/LEARNINGS.md`](./docs/LEARNINGS.md)
-- Live URL: _(set after first deploy — `https://<owner>.github.io/<repo>/`)_
+- Live URL: https://bobobowis.github.io/squish-image-compressor/
 
 ## Develop
 
